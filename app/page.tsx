@@ -108,6 +108,7 @@ type AiUsageSummary = {
 type VideoSpeechPreview = {
   scriptGroup: string;
   promptIds: string[];
+  partCount: number;
   generationIndex: number;
   strategy: {
     name: string;
@@ -122,6 +123,11 @@ type VideoSpeechPreview = {
     takeOrder: number;
     speech: string;
   }>;
+};
+
+type VideoSpeechFormatTarget = {
+  scriptGroup: string;
+  prompts: Prompt[];
 };
 
 const categories = ["Imagem", "Video", "Copy"];
@@ -196,6 +202,14 @@ function inferSpeechRole(prompt: Pick<Prompt, "title" | "description" | "takeOrd
   if (text.includes("cta") || text.includes("carrinho") || text.includes("chamada")) return "CTA";
   if (prompt.takeOrder === 1) return "Gancho";
   if (prompt.takeOrder === 3) return "CTA";
+  return "Interesse";
+}
+
+function speechRoleForSelectedFormat(partIndex: number, partCount: number) {
+  if (partCount === 1) return "Gancho + Interesse + CTA";
+  if (partCount === 2) return partIndex === 0 ? "Gancho + Interesse" : "Interesse + CTA";
+  if (partIndex === 0) return "Gancho";
+  if (partIndex === partCount - 1) return "CTA";
   return "Interesse";
 }
 
@@ -434,6 +448,7 @@ export default function Home() {
   const [speechGenerationIndex, setSpeechGenerationIndex] = useState(0);
   const [generatingVideoSpeechGroup, setGeneratingVideoSpeechGroup] = useState("");
   const [videoSpeechPreview, setVideoSpeechPreview] = useState<VideoSpeechPreview | null>(null);
+  const [videoSpeechFormatTarget, setVideoSpeechFormatTarget] = useState<VideoSpeechFormatTarget | null>(null);
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1143,17 +1158,24 @@ export default function Home() {
   async function generateVideoSpeechPreview(
     scriptGroup: string,
     groupPrompts: Prompt[],
+    partCount: number,
     avoidSpeeches: string[] = [],
     generationIndex = 0
   ) {
-    if (!groupPrompts.length) return;
+    const selectedPrompts = [...groupPrompts]
+      .sort((left, right) => takeOrderForPrompt(left) - takeOrderForPrompt(right))
+      .slice(0, partCount);
+    if (selectedPrompts.length !== partCount) {
+      showToast(`Este vídeo precisa ter pelo menos ${partCount} cards.`);
+      return;
+    }
 
     setGeneratingVideoSpeechGroup(scriptGroup);
     try {
       const response = await fetch("/api/ai/video-speech", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ promptIds: groupPrompts.map((prompt) => prompt.id), avoidSpeeches, generationIndex })
+        body: JSON.stringify({ promptIds: selectedPrompts.map((prompt) => prompt.id), partCount, avoidSpeeches, generationIndex })
       });
       const data = await readJson(response);
 
@@ -1162,20 +1184,21 @@ export default function Home() {
         return;
       }
 
-      const promptById = new Map(groupPrompts.map((prompt) => [prompt.id, prompt]));
+      const promptById = new Map(selectedPrompts.map((prompt) => [prompt.id, prompt]));
       setVideoSpeechPreview({
         scriptGroup,
-        promptIds: groupPrompts.map((prompt) => prompt.id),
+        promptIds: selectedPrompts.map((prompt) => prompt.id),
+        partCount,
         generationIndex,
         strategy: data.strategy ?? null,
         avoidSpeeches: [...avoidSpeeches, ...data.items.map((item: { speech: string }) => item.speech).filter(Boolean)].slice(-24),
-        items: data.items.map((item: { promptId: string; speech: string }) => {
+        items: data.items.map((item: { promptId: string; speech: string }, index: number) => {
           const prompt = promptById.get(item.promptId);
           return {
             promptId: item.promptId,
             title: prompt?.title ?? "Parte",
-            role: prompt ? inferSpeechRole(prompt) : "Interesse",
-            takeOrder: prompt ? takeOrderForPrompt(prompt) : 1,
+            role: speechRoleForSelectedFormat(index, partCount),
+            takeOrder: index + 1,
             speech: item.speech
           };
         })
@@ -1204,6 +1227,7 @@ export default function Home() {
     await generateVideoSpeechPreview(
       videoSpeechPreview.scriptGroup,
       groupPrompts,
+      videoSpeechPreview.partCount,
       [...videoSpeechPreview.avoidSpeeches, ...currentSpeeches],
       videoSpeechPreview.generationIndex + 1
     );
@@ -1234,7 +1258,7 @@ export default function Home() {
     setVideoSpeechPreview(null);
     closeEditor();
     await loadData();
-    showToast("Falas aplicadas ao vídeo");
+    showToast(`Falas aplicadas: vídeo de ${videoSpeechPreview.partCount * 8}s`);
   }
 
   async function moveVideoPrompt(promptToMoveId: string, targetGroup: string, targetPromptId?: string) {
@@ -2344,7 +2368,7 @@ export default function Home() {
                         <button
                           className="secondary ai-video-button"
                           disabled={generatingVideoSpeechGroup === group.scriptGroup}
-                          onClick={() => generateVideoSpeechPreview(group.scriptGroup, group.prompts)}
+                          onClick={() => setVideoSpeechFormatTarget({ scriptGroup: group.scriptGroup, prompts: group.prompts })}
                         >
                           {generatingVideoSpeechGroup === group.scriptGroup ? "Gerando..." : "Gerar falas IA"}
                         </button>
@@ -2500,7 +2524,7 @@ export default function Home() {
               <div>
                 <h2>Prévia das falas</h2>
                 <span>
-                  {scriptGroupLabel(videoSpeechPreview.scriptGroup)} - revise antes de aplicar nos cards
+                  {scriptGroupLabel(videoSpeechPreview.scriptGroup)} - {videoSpeechPreview.partCount}x8s ({videoSpeechPreview.partCount * 8}s) - revise antes de aplicar
                   {videoSpeechPreview.strategy ? ` | Ângulo: ${videoSpeechPreview.strategy.name}` : ""}
                 </span>
               </div>
@@ -2527,6 +2551,49 @@ export default function Home() {
               <button className="primary" onClick={applyVideoSpeechPreview}>
                 Aplicar falas
               </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {videoSpeechFormatTarget && (
+        <section className="speech-preview-backdrop" role="dialog" aria-modal="true" aria-label="Escolher duração do vídeo">
+          <div className="speech-preview-modal speech-format-modal">
+            <div className="panel-head">
+              <div>
+                <h2>Escolha a duração</h2>
+                <span>A IA adapta Gancho, Interesse e CTA ao formato selecionado.</span>
+              </div>
+              <button className="ghost" onClick={() => setVideoSpeechFormatTarget(null)}>
+                Fechar
+              </button>
+            </div>
+            <div className="speech-format-options">
+              {[1, 2, 3].map((partCount) => {
+                const unavailable = videoSpeechFormatTarget.prompts.length < partCount;
+                return (
+                  <button
+                    key={partCount}
+                    className="speech-format-option"
+                    disabled={unavailable || Boolean(generatingVideoSpeechGroup)}
+                    onClick={async () => {
+                      const target = videoSpeechFormatTarget;
+                      setVideoSpeechFormatTarget(null);
+                      await generateVideoSpeechPreview(target.scriptGroup, target.prompts, partCount);
+                    }}
+                  >
+                    <strong>{`${partCount} ${partCount === 1 ? "parte" : "partes"}`}</strong>
+                    <span>{`${partCount * 8} segundos`}</span>
+                    <small>
+                      {partCount === 1
+                        ? "Gancho, benefício e CTA juntos"
+                        : partCount === 2
+                          ? "Gancho + Interesse e CTA no final"
+                          : "Gancho, Interesse e CTA separados"}
+                    </small>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>

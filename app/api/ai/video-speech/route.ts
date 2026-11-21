@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { descriptionWithoutSizes, lockProductCta, noSizeCta, removeSizeReferences } from "@/lib/ai-cta";
+import { descriptionWithoutSizes, noSizeCta, removeSizeReferences } from "@/lib/ai-cta";
 import { aiSpeechModel, estimateAiCostUsd } from "@/lib/ai-costs";
 import { copyStrategyFor, copyStrategyIndexFor, copyStrategyInstruction } from "@/lib/ai-copy-strategy";
 import { requireUser } from "@/lib/auth";
@@ -82,14 +82,52 @@ function cleanSpeech(text: string) {
     .trim();
 }
 
-function speechRoleForPrompt(prompt: { title: string; description: string; takeOrder: number | null }) {
-  const text = `${prompt.description} ${prompt.title}`.toLowerCase();
-  if (text.includes("gancho") || text.includes("gatilho")) return "Gancho";
-  if (text.includes("cta") || text.includes("carrinho") || text.includes("chamada")) return "CTA";
-  if (text.includes("interesse") || text.includes("benef")) return "Interesse";
-  if (prompt.takeOrder === 1) return "Gancho";
-  if (prompt.takeOrder === 3) return "CTA";
+function speechRoleForFormat(partIndex: number, partCount: number) {
+  if (partCount === 1) return "Gancho + Interesse + CTA";
+  if (partCount === 2) return partIndex === 0 ? "Gancho + Interesse" : "Interesse + CTA";
+  if (partIndex === 0) return "Gancho";
+  if (partIndex === partCount - 1) return "CTA";
   return "Interesse";
+}
+
+function formatInstruction(partCount: number) {
+  if (partCount === 1) {
+    return [
+      "Formato escolhido: 1 parte de 8 segundos.",
+      "Crie uma abertura muito curta, específica e comercial, com 5 a 8 palavras, unindo Gancho e um benefício real do produto.",
+      "Não escreva o CTA nessa abertura; o sistema acrescentará a frase fixa automaticamente."
+    ];
+  }
+
+  if (partCount === 2) {
+    return [
+      "Formato escolhido: 2 partes de 8 segundos, total aproximado de 16 segundos.",
+      "Parte 1: una Gancho e Interesse em uma fala de 16 a 20 palavras, usando detalhes concretos da descrição.",
+      "Parte 2: escreva somente uma continuação curta com benefício real, de 5 a 8 palavras. Não escreva CTA; o sistema acrescentará a frase fixa automaticamente."
+    ];
+  }
+
+  return [
+    "Formato escolhido: 3 partes de 8 segundos, total aproximado de 24 segundos.",
+    "Parte 1: Gancho específico com 16 a 20 palavras.",
+    "Parte 2: Interesse com 16 a 20 palavras e de 2 a 3 detalhes relacionados.",
+    "Parte 3: o sistema substituirá o conteúdo pela frase fixa de CTA."
+  ];
+}
+
+function speechWithLockedCta(speech: string, partIndex: number, partCount: number) {
+  const cleaned = removeSizeReferences(speech).trim();
+  const isLastPart = partIndex === partCount - 1;
+
+  if (!isLastPart) return cleaned;
+  if (partCount === 3) return noSizeCta;
+
+  const ctaStart = cleaned.search(/\b(?:confira|veja|acesse|clique|garanta|aproveite|corra)\b/i);
+  const lead = (ctaStart >= 0 ? cleaned.slice(0, ctaStart) : cleaned)
+    .replace(/[\s,;:.!?-]+$/g, "")
+    .trim();
+
+  return lead ? `${lead}. ${noSizeCta}` : noSizeCta;
 }
 
 function buildVideoInstruction(options: {
@@ -99,6 +137,7 @@ function buildVideoInstruction(options: {
   copyColor: string;
   takeType: string;
   scriptGroup: string;
+  partCount: number;
   generationIndex: number;
   avoidSpeeches: string[];
   parts: Array<{
@@ -119,19 +158,22 @@ function buildVideoInstruction(options: {
     "Crie as falas de todas as partes de UM vídeo como uma conversa contínua, natural e fluida.",
     "Cada parte deve mirar 8 segundos em ritmo natural de conversa, sem ficar corrida.",
     "Cada fala deve ter uma única frase fluida.",
-    "Gancho e Interesse devem ter de 16 a 20 palavras cada para dar mais corpo sem perder velocidade.",
-    "O CTA usa uma frase fixa curta para reduzir risco de punição.",
+    ...formatInstruction(options.partCount),
+    `O CTA fixo é: ${noSizeCta}`,
     "Não faça cada parte parecer um vídeo novo. Parte 2 em diante deve continuar a conversa da parte anterior.",
     "Antes de escrever, monte mentalmente um banco com todos os fatos concretos disponíveis na descrição e na cor cadastrada.",
     "Compare esse banco com as falas anteriores e priorize características ainda não usadas ou pouco exploradas.",
     "Gancho prende atenção com uma abertura específica para o produto e pode apresentar um detalhe concreto ligado ao ângulo desta versão.",
-    "Interesse continua a mesma conversa e deve combinar de 2 a 3 detalhes relacionados da descrição, transformando cada um em benefício percebido.",
-    "Quando a descrição permitir, Gancho e Interesse juntos devem explorar pelo menos 3 fatos concretos diferentes do produto.",
+    options.partCount === 3
+      ? "Interesse continua a mesma conversa e deve combinar de 2 a 3 detalhes relacionados da descrição, transformando cada um em benefício percebido."
+      : "Nos formatos compactos, escolha somente os detalhes mais fortes que couberem naturalmente no tempo disponível.",
+    options.partCount === 3
+      ? "Quando a descrição permitir, Gancho e Interesse juntos devem explorar pelo menos 3 fatos concretos diferentes do produto."
+      : "Não tente resumir a descrição inteira; clareza e naturalidade são mais importantes que quantidade de informações.",
     "Não escreva uma lista técnica: conecte os detalhes com expressões naturais e situações reais da cliente.",
     ...copyStrategyInstruction(options.generationIndex),
     "Nunca mencione tamanhos, numeração, medidas, faixas como P ao GG ou como a grade veste, mesmo que apareçam na descrição ou em falas anteriores.",
-    `O CTA deve conter somente esta frase, sem acrescentar nada: ${noSizeCta}`,
-    "Não acrescente benefícios ou outras características da peça no CTA, pois eles já foram apresentados no bloco anterior.",
+    "Não invente nem altere chamadas para ação. Quando solicitado, escreva somente o trecho anterior ao CTA, pois o sistema acrescentará a frase fixa.",
     "Nunca use CTA com clique no link, link na bio, acesse o link, chama no direct ou manda mensagem.",
     "Para Interesse, prefira começar com expressões como: Esse modelo, Ele tem, Essa peça, O caimento, A proposta dele.",
     "Para Interesse, evite aberturas como: olha esse, você precisa ver, meninas olha, chegou agora, para tudo.",
@@ -197,6 +239,7 @@ export async function POST(request: Request) {
     ? body.avoidSpeeches.map((item: unknown) => String(item).trim()).filter(Boolean).slice(-24)
     : [];
   const generationIndex = Math.max(0, Number.parseInt(String(body.generationIndex ?? 0), 10) || 0);
+  const partCount = Math.min(3, Math.max(1, Number.parseInt(String(body.partCount ?? promptIds.length), 10) || 3));
   if (!promptIds.length) {
     return NextResponse.json({ error: "Informe os cards do vídeo." }, { status: 400 });
   }
@@ -209,6 +252,10 @@ export async function POST(request: Request) {
 
   if (prompts.length !== promptIds.length || !prompts.length) {
     return NextResponse.json({ error: "Não foi possível carregar todos os cards do vídeo." }, { status: 404 });
+  }
+
+  if (prompts.length !== partCount) {
+    return NextResponse.json({ error: "A quantidade de cards não corresponde ao formato escolhido." }, { status: 400 });
   }
 
   const first = prompts[0];
@@ -224,12 +271,13 @@ export async function POST(request: Request) {
     copyColor: first.product.copyColor ?? "",
     takeType: first.takeType ?? "1-POV",
     scriptGroup: first.scriptGroup ?? "Video 1",
+    partCount,
     generationIndex: strategyIndex,
     avoidSpeeches: avoidSpeeches.map(removeSizeReferences).filter(Boolean),
     parts: prompts.map((prompt, index) => ({
       promptId: prompt.id,
       title: prompt.title,
-      role: speechRoleForPrompt(prompt),
+      role: speechRoleForFormat(index, partCount),
       takeOrder: prompt.takeOrder ?? index + 1,
       currentSpeech: removeSizeReferences(prompt.speechLines.join(" "))
     }))
@@ -272,12 +320,12 @@ export async function POST(request: Request) {
 
   const byId = new Map(items.map((item) => [item.promptId, item]));
   const orderedItems = prompts
-    .map((prompt) => {
+    .map((prompt, index) => {
       const item = byId.get(prompt.id);
       if (!item) return undefined;
       return {
         ...item,
-        speech: lockProductCta(item.speech, speechRoleForPrompt(prompt), first.product.description ?? "")
+        speech: speechWithLockedCta(item.speech, index, partCount)
       };
     })
     .filter(Boolean) as SpeechItem[];
@@ -304,6 +352,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     strategy: copyStrategyFor(strategyIndex),
+    partCount,
     items: orderedItems,
     usage: {
       model: aiSpeechModel,

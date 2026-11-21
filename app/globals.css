@@ -2480,6 +2480,57 @@ textarea {
   width: min(520px, 100%);
 }
 
+.speech-format-modal {
+  width: min(680px, 100%);
+}
+
+.speech-format-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px;
+}
+
+.speech-format-option {
+  min-height: 130px;
+  border: 1px solid rgba(11, 143, 131, 0.3);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  padding: 16px 12px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  text-align: left;
+}
+
+.speech-format-option:hover:not(:disabled) {
+  border-color: #0b8f83;
+  background: var(--teal-2);
+}
+
+.speech-format-option strong,
+.speech-format-option span,
+.speech-format-option small {
+  display: block;
+}
+
+.speech-format-option strong {
+  font-size: 18px;
+}
+
+.speech-format-option span {
+  color: #0b8f83;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.speech-format-option small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .copy-color-body {
   display: grid;
   gap: 10px;
@@ -3492,5 +3543,13 @@ textarea {
 
   .speech-preview-list {
     grid-template-columns: 1fr;
+  }
+
+  .speech-format-options {
+    grid-template-columns: 1fr;
+  }
+
+  .speech-format-option {
+    min-height: 92px;
   }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { descriptionWithoutSizes, lockProductCta, noSizeCta, removeSizeReferences } from "@/lib/ai-cta";
+import { descriptionWithoutSizes, lockProductCta, productCtaForVariation, removeSizeReferences } from "@/lib/ai-cta";
 import { aiSpeechModel, estimateAiCostUsd } from "@/lib/ai-costs";
 import { copyStrategyIndexFor, copyStrategyInstruction } from "@/lib/ai-copy-strategy";
 import { requireUser } from "@/lib/auth";
@@ -65,6 +65,7 @@ function buildSpeechInstruction(options: {
   scriptGroup: string;
   takeOrder: number;
   generationIndex: number;
+  ctaText: string;
   currentSpeech: string;
 }) {
   const safeDescription = descriptionWithoutSizes(options.productDescription);
@@ -80,7 +81,7 @@ function buildSpeechInstruction(options: {
     "Antes de escrever, monte mentalmente um banco com todos os fatos concretos da descrição e da cor cadastrada.",
     "Se a função for Gancho, use uma abertura específica para o produto e conecte 1 ou 2 fatos reais ao ângulo desta versão; evite pergunta genérica.",
     "Nunca mencione tamanhos, numeração, medidas, faixas como P ao GG ou como a grade veste, mesmo que apareçam na descrição ou na fala anterior.",
-    `Se a função for CTA, responda somente com esta frase, sem acrescentar nada: ${noSizeCta}`,
+    `Se a função for CTA, responda somente com esta variação, sem acrescentar nada: ${options.ctaText}`,
     "Não acrescente benefícios ou outras características da peça no CTA, pois eles já foram apresentados no bloco anterior.",
     "Nunca use CTA com clique no link, link na bio, acesse o link, chama no direct ou manda mensagem.",
     "Se a função for Interesse, continue a conversa sem criar outro gancho e conecte de 2 a 3 detalhes relacionados da descrição.",
@@ -90,7 +91,7 @@ function buildSpeechInstruction(options: {
     "A fala deve mirar 8 segundos em ritmo natural de conversa, sem ficar corrida.",
     "Use uma única frase fluida.",
     "Se for Gancho ou Interesse, use de 16 a 20 palavras para dar mais corpo sem perder velocidade.",
-    "Se for CTA, use somente a frase fixa indicada, sem acrescentar detalhes.",
+    "Se for CTA, use somente a variação indicada, sem acrescentar detalhes da peça.",
     "Use a descrição do produto para entender benefícios reais, mas não copie a descrição como lista técnica.",
     "Transforme características em benefícios percebidos pela cliente: tecido vira sensação no corpo, caimento vira como veste, praticidade vira segurança no uso real.",
     "A fala deve parecer uma vendedora experiente conversando na loja: humana, profissional, confiante e comercial sem parecer propaganda forçada.",
@@ -149,6 +150,7 @@ export async function POST(request: Request) {
   const currentSpeech = Array.isArray(body.speechLines) ? body.speechLines.join(" ") : prompt.speechLines.join(" ");
   const speechRole = String(body.speechRole ?? prompt.description ?? "").trim() || "Gancho";
   const strategyIndex = copyStrategyIndexFor(prompt.product.id, generationIndex);
+  const ctaText = productCtaForVariation(strategyIndex);
   const text = buildSpeechInstruction({
     businessName: prompt.business.name,
     productName: prompt.product.name,
@@ -160,6 +162,7 @@ export async function POST(request: Request) {
     scriptGroup: prompt.scriptGroup ?? "Video 1",
     takeOrder: prompt.takeOrder ?? 1,
     generationIndex: strategyIndex,
+    ctaText,
     currentSpeech
   });
   const content: Array<{ type: "input_text"; text: string } | { type: "input_image"; image_url: string }> = [{ type: "input_text", text }];
@@ -193,7 +196,8 @@ export async function POST(request: Request) {
   const speech = lockProductCta(
     cleanSpeech(outputText(data)),
     speechRole,
-    prompt.product.description ?? ""
+    prompt.product.description ?? "",
+    strategyIndex
   );
   if (!speech) {
     const status = typeof data?.status === "string" ? data.status : "";

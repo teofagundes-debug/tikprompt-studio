@@ -1,4 +1,18 @@
-export const noSizeCta = "Confira todos detalhes no carrinho laranja e entregamos para todo Brasil.";
+export const noSizeCtas = [
+  "Aproveite a oferta e confira todos os detalhes no carrinho laranja.",
+  "É por tempo limitado, então confira os detalhes no carrinho laranja.",
+  "Confira todas as opções disponíveis no carrinho laranja e aproveite.",
+  "Gostou desse modelo? Confira os detalhes no carrinho laranja.",
+  "Aproveite enquanto está disponível e confira tudo no carrinho laranja.",
+  "Veja as opções no carrinho laranja e escolha a sua.",
+  "Não deixe para depois, confira os detalhes no carrinho laranja.",
+  "Confira agora os detalhes e as opções no carrinho laranja."
+];
+
+export function productCtaForVariation(variationIndex: number) {
+  const safeIndex = Number.isFinite(variationIndex) ? Math.max(0, Math.floor(variationIndex)) : 0;
+  return noSizeCtas[safeIndex % noSizeCtas.length];
+}
 
 const sizeToken = "(?:XGG|XG|GG|PP|G[1-5]|P|M|G|[0-9]{1,3})";
 
@@ -94,8 +108,8 @@ export function descriptionWithoutSizes(description: string) {
   return removeSizeReferences(description);
 }
 
-export function lockProductCta(speech: string, role: string, _productDescription = "") {
+export function lockProductCta(speech: string, role: string, _productDescription = "", variationIndex = 0) {
   const normalizedRole = role.toLowerCase();
   const isCta = normalizedRole.includes("cta") || normalizedRole.includes("carrinho") || normalizedRole.includes("chamada");
-  return isCta ? noSizeCta : removeSizeReferences(speech);
+  return isCta ? productCtaForVariation(variationIndex) : removeSizeReferences(speech);
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { descriptionWithoutSizes, noSizeCta, removeSizeReferences } from "@/lib/ai-cta";
+import { descriptionWithoutSizes, productCtaForVariation, removeSizeReferences } from "@/lib/ai-cta";
 import { aiSpeechModel, estimateAiCostUsd } from "@/lib/ai-costs";
 import { copyStrategyFor, copyStrategyIndexFor, copyStrategyInstruction } from "@/lib/ai-copy-strategy";
 import { requireUser } from "@/lib/auth";
@@ -95,7 +95,7 @@ function formatInstruction(partCount: number) {
     return [
       "Formato escolhido: 1 parte de 8 segundos.",
       "Crie uma abertura muito curta, específica e comercial, com 5 a 8 palavras, unindo Gancho e um benefício real do produto.",
-      "Não escreva o CTA nessa abertura; o sistema acrescentará a frase fixa automaticamente."
+      "Não escreva o CTA nessa abertura; o sistema acrescentará a variação selecionada automaticamente."
     ];
   }
 
@@ -103,7 +103,7 @@ function formatInstruction(partCount: number) {
     return [
       "Formato escolhido: 2 partes de 8 segundos, total aproximado de 16 segundos.",
       "Parte 1: una Gancho e Interesse em uma fala de 16 a 20 palavras, usando detalhes concretos da descrição.",
-      "Parte 2: escreva somente uma continuação curta com benefício real, de 5 a 8 palavras. Não escreva CTA; o sistema acrescentará a frase fixa automaticamente."
+      "Parte 2: escreva somente uma continuação curta com benefício real, de 5 a 8 palavras. Não escreva CTA; o sistema acrescentará a variação selecionada automaticamente."
     ];
   }
 
@@ -111,23 +111,23 @@ function formatInstruction(partCount: number) {
     "Formato escolhido: 3 partes de 8 segundos, total aproximado de 24 segundos.",
     "Parte 1: Gancho específico com 16 a 20 palavras.",
     "Parte 2: Interesse com 16 a 20 palavras e de 2 a 3 detalhes relacionados.",
-    "Parte 3: o sistema substituirá o conteúdo pela frase fixa de CTA."
+    "Parte 3: o sistema substituirá o conteúdo pela variação selecionada de CTA."
   ];
 }
 
-function speechWithLockedCta(speech: string, partIndex: number, partCount: number) {
+function speechWithLockedCta(speech: string, partIndex: number, partCount: number, ctaText: string) {
   const cleaned = removeSizeReferences(speech).trim();
   const isLastPart = partIndex === partCount - 1;
 
   if (!isLastPart) return cleaned;
-  if (partCount === 3) return noSizeCta;
+  if (partCount === 3) return ctaText;
 
   const ctaStart = cleaned.search(/\b(?:confira|veja|acesse|clique|garanta|aproveite|corra)\b/i);
   const lead = (ctaStart >= 0 ? cleaned.slice(0, ctaStart) : cleaned)
     .replace(/[\s,;:.!?-]+$/g, "")
     .trim();
 
-  return lead ? `${lead}. ${noSizeCta}` : noSizeCta;
+  return lead ? `${lead}. ${ctaText}` : ctaText;
 }
 
 function buildVideoInstruction(options: {
@@ -138,6 +138,7 @@ function buildVideoInstruction(options: {
   takeType: string;
   scriptGroup: string;
   partCount: number;
+  ctaText: string;
   generationIndex: number;
   avoidSpeeches: string[];
   parts: Array<{
@@ -159,7 +160,7 @@ function buildVideoInstruction(options: {
     "Cada parte deve mirar 8 segundos em ritmo natural de conversa, sem ficar corrida.",
     "Cada fala deve ter uma única frase fluida.",
     ...formatInstruction(options.partCount),
-    `O CTA fixo é: ${noSizeCta}`,
+    `Variação de CTA selecionada para este vídeo: ${options.ctaText}`,
     "Não faça cada parte parecer um vídeo novo. Parte 2 em diante deve continuar a conversa da parte anterior.",
     "Antes de escrever, monte mentalmente um banco com todos os fatos concretos disponíveis na descrição e na cor cadastrada.",
     "Compare esse banco com as falas anteriores e priorize características ainda não usadas ou pouco exploradas.",
@@ -173,7 +174,7 @@ function buildVideoInstruction(options: {
     "Não escreva uma lista técnica: conecte os detalhes com expressões naturais e situações reais da cliente.",
     ...copyStrategyInstruction(options.generationIndex),
     "Nunca mencione tamanhos, numeração, medidas, faixas como P ao GG ou como a grade veste, mesmo que apareçam na descrição ou em falas anteriores.",
-    "Não invente nem altere chamadas para ação. Quando solicitado, escreva somente o trecho anterior ao CTA, pois o sistema acrescentará a frase fixa.",
+    "Não invente nem altere chamadas para ação. Quando solicitado, escreva somente o trecho anterior ao CTA, pois o sistema acrescentará a variação selecionada.",
     "Nunca use CTA com clique no link, link na bio, acesse o link, chama no direct ou manda mensagem.",
     "Para Interesse, prefira começar com expressões como: Esse modelo, Ele tem, Essa peça, O caimento, A proposta dele.",
     "Para Interesse, evite aberturas como: olha esse, você precisa ver, meninas olha, chegou agora, para tudo.",
@@ -264,6 +265,7 @@ export async function POST(request: Request) {
   }
 
   const strategyIndex = copyStrategyIndexFor(first.product.id, generationIndex);
+  const ctaText = productCtaForVariation(strategyIndex);
   const text = buildVideoInstruction({
     businessName: first.business.name,
     productName: first.product.name,
@@ -272,6 +274,7 @@ export async function POST(request: Request) {
     takeType: first.takeType ?? "1-POV",
     scriptGroup: first.scriptGroup ?? "Video 1",
     partCount,
+    ctaText,
     generationIndex: strategyIndex,
     avoidSpeeches: avoidSpeeches.map(removeSizeReferences).filter(Boolean),
     parts: prompts.map((prompt, index) => ({
@@ -325,7 +328,7 @@ export async function POST(request: Request) {
       if (!item) return undefined;
       return {
         ...item,
-        speech: speechWithLockedCta(item.speech, index, partCount)
+        speech: speechWithLockedCta(item.speech, index, partCount, ctaText)
       };
     })
     .filter(Boolean) as SpeechItem[];

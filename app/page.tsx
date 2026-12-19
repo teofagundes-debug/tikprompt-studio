@@ -33,7 +33,6 @@ type Product = {
   description: string;
   copyColor: string;
   imageUrl: string | null;
-  _count?: { readyImages: number };
   weeklyFocus: boolean;
   favoriteGroup: string | null;
   businessId: string;
@@ -2156,7 +2155,7 @@ export default function Home() {
                   }}
                 />
               </label>
-              {product && <ReadyImages key={product.id} productId={product.id} productName={product.name} initialCount={product._count?.readyImages} />}
+              {product && <ReadyImages key={product.id} productId={product.id} productName={product.name} />}
             </div>
             {product && !productPickerOpen && (
               <figure className="product-detail-preview">

@@ -5,11 +5,10 @@ import { readyImageLimit } from "@/lib/ready-image-limits";
 
 type ReadyImage = { id: string; color: string; slot: number };
 
-export function ReadyImages({ productId, productName, initialCount }: { productId: string; productName: string; initialCount?: number }) {
+export function ReadyImages({ productId, productName }: { productId: string; productName: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const [latestCount, setLatestCount] = useState<number>();
-  const count = latestCount ?? initialCount;
+  const [count, setCount] = useState<number>();
 
   return <>
     <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => {
@@ -21,7 +20,7 @@ export function ReadyImages({ productId, productName, initialCount }: { productI
         <div><h2 id="ready-images-title">Imagem pronta</h2><span>{productName}</span></div>
         <button type="button" className="secondary" onClick={() => dialog.current?.close()}>Fechar</button>
       </div>
-      {open && <Gallery productId={productId} onCount={setLatestCount} />}
+      {open && <Gallery productId={productId} onCount={setCount} />}
     </dialog>
   </>;
 }
@@ -46,7 +45,7 @@ function Gallery({ productId, onCount }: { productId: string; onCount: (count: n
       setImages(data.images);
       setEnabled(data.uploadsEnabled);
     }).catch(() => {
-      if (!controller.signal.aborted) setMessage("Não foi possível carregar a galeria.");
+      if (!controller.signal.aborted) setMessage("Não foi possível carregar a galeria agora.");
     });
     return () => controller.abort();
   }, [url, loadAttempt]);

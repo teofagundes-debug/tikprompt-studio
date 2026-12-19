@@ -32,8 +32,13 @@ export async function GET(request: Request, context: Context) {
   const imageId = query.get("image");
   const storage = readyImageStorage();
   if (!imageId) {
-    const images = await prisma.readyImage.findMany({ where: { productId }, orderBy: { slot: "asc" }, select: imageSelect });
-    return NextResponse.json({ images, uploadsEnabled: Boolean(storage) }, { headers: { "Cache-Control": "private, no-store" } });
+    try {
+      const images = await prisma.readyImage.findMany({ where: { productId }, orderBy: { slot: "asc" }, select: imageSelect });
+      return NextResponse.json({ images, uploadsEnabled: Boolean(storage) }, { headers: { "Cache-Control": "private, no-store" } });
+    } catch (error) {
+      console.error("Ready image gallery could not load", error);
+      return fail("Não foi possível carregar a galeria agora.", 503);
+    }
   }
   if (!storage) return fail("Armazenamento indisponível.", 503);
   const image = await prisma.readyImage.findFirst({ where: { id: imageId, productId } });

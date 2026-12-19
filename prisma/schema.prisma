@@ -74,6 +74,7 @@ model ReadyImage {
   color     String
   objectKey String   @unique
   bytes     Int
+  used      Boolean  @default(false)
 
   @@unique([productId, slot])
 }

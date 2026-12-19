@@ -11,6 +11,10 @@ const benefits = [
     text: "Organize lojas, produtos, imagens, vídeos e copies em uma biblioteca fácil de encontrar."
   },
   {
+    title: "Imagens prontas para reutilizar",
+    text: "Guarde até 7 fotos por produto, organize por cor e marque as que já usou. Baixe uma cópia para o próximo vídeo sem tirar a foto da galeria."
+  },
+  {
     title: "Vídeos com partes e falas",
     text: "Separe versões de vídeos por tipo, edite o bloco SPEECH e crie variações de fala com mais agilidade."
   },
@@ -51,7 +55,7 @@ export default function LandingPage() {
             <span className="landing-kicker">Biblioteca de prompts com geração de falas por IA</span>
             <h1>TikPrompt Studio</h1>
             <p>
-              Organize prompts de imagem, roteiros de vídeo e copies por negócio e produto. Gere falas de vídeo com IA, revise antes de aplicar e produza conteúdo de vendas com mais velocidade.
+              Organize prompts, roteiros e imagens prontas por loja e produto. Gere falas de vídeo com IA e baixe cópias das suas fotos para reutilizar em novos vídeos.
             </p>
             <div className="landing-cta-row">
               <a className="landing-primary" href="#pacotes">Quero organizar meus prompts</a>

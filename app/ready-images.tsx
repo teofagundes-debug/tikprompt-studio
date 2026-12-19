@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { readyImageLimit } from "@/lib/ready-image-limits";
 
-type ReadyImage = { id: string; color: string; slot: number };
+type ReadyImage = { id: string; color: string; slot: number; used: boolean };
 
 export function ReadyImages({ productId, productName }: { productId: string; productName: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -81,6 +81,24 @@ function Gallery({ productId, onCount }: { productId: string; onCount: (count: n
     }
   }
 
+  async function markUsed(image: ReadyImage, used: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(imageUrl(image.id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ used })
+      });
+      if (!response.ok) throw new Error();
+      setImages((items) => items?.map((item) => item.id === image.id ? { ...item, used } : item) ?? []);
+    } catch {
+      setMessage("Não foi possível salvar a marcação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(image: ReadyImage) {
     if (!window.confirm(`Excluir a imagem da cor ${image.color}?`)) return;
     setBusy(true);
@@ -100,8 +118,9 @@ function Gallery({ productId, onCount }: { productId: string; onCount: (count: n
   }
 
   const preview = images?.find(({ id }) => id === selected);
+  const usedCount = images?.filter(({ used }) => used).length ?? 0;
   return <div className="ready-images-body" aria-busy={busy}>
-    <div role="status">{message || (!images ? "Carregando imagens..." : !enabled ? "O armazenamento de imagens ainda não foi configurado." : `${images.length}/${readyImageLimit} imagens`)}</div>
+    <div role="status">{message || (!images ? "Carregando imagens..." : !enabled ? "O armazenamento de imagens ainda não foi configurado." : `${images.length}/${readyImageLimit} imagens · ${usedCount} de ${images.length} marcadas como usadas`)}</div>
     {!images && message && <button type="button" className="secondary" onClick={() => { setMessage(""); setLoadAttempt((count) => count + 1); }}>Tentar novamente</button>}
     {preview && <figure className="ready-images-preview">
       <img src={imageUrl(preview.id)} alt={preview.color} />
@@ -113,6 +132,10 @@ function Gallery({ productId, onCount }: { productId: string; onCount: (count: n
           <img src={imageUrl(image.id)} alt="" loading="lazy" />
         </button>
         <strong>{image.color}</strong>
+        <label className={`ready-image-used${image.used ? " is-used" : ""}`}>
+          <input type="checkbox" checked={image.used} disabled={busy} onChange={(event) => markUsed(image, event.currentTarget.checked)} aria-label={`Marcar imagem ${image.color} como usada`} />
+          Usada
+        </label>
         <div className="ready-image-actions">
           <a href={imageUrl(image.id, true)} download>Baixar cópia</a>
           <button type="button" disabled={!enabled || busy} onClick={() => { setReplace(image); setMessage(""); }}>Substituir</button>

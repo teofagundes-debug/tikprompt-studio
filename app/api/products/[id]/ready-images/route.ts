@@ -9,7 +9,7 @@ import { ensureReadyImageSchema } from "@/lib/ready-image-schema";
 import { cleanReadyImageStorage, readyImageStorage } from "@/lib/ready-image-storage";
 
 type Context = { params: Promise<{ id: string }> };
-const imageSelect = { id: true, color: true, slot: true } as const;
+const imageSelect = { id: true, color: true, slot: true, used: true } as const;
 const accountLimit = 256 * 1024 * 1024;
 const totalLimit = 8 * 1024 * 1024 * 1024;
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -124,7 +124,7 @@ export async function POST(request: Request, context: Context) {
       await storage.client.send(new PutObjectCommand({
         Bucket: storage.bucket, Key: objectKey, Body: buffer, ContentType: "image/jpeg"
       }), { abortSignal: AbortSignal.timeout(5000) });
-      const data = { color, objectKey, bytes: buffer.length };
+      const data = { color, objectKey, bytes: buffer.length, used: false };
       const image = existing
         ? await tx.readyImage.update({ where: { id: existing.id }, data, select: imageSelect })
         : await tx.readyImage.create({ data: { ...data, id, productId, slot }, select: imageSelect });
@@ -145,6 +145,26 @@ export async function POST(request: Request, context: Context) {
       }
     }
     return fail("Não foi possível salvar a imagem. Tente novamente.", 502);
+  }
+}
+
+export async function PATCH(request: Request, context: Context) {
+  const access = await scope(context);
+  if ("error" in access) return access.error;
+  const id = new URL(request.url).searchParams.get("image");
+  const body = await request.json().catch(() => null);
+  if (!id || typeof body?.used !== "boolean") return fail("Informe a imagem e a marcação.", 400);
+
+  try {
+    const result = await prisma.readyImage.updateMany({
+      where: { id, productId: access.productId, product: { business: { userId: access.userId } } },
+      data: { used: body.used }
+    });
+    if (!result.count) return fail("Imagem não encontrada.", 404);
+    return NextResponse.json({ used: body.used });
+  } catch (error) {
+    console.error("Ready image usage update failed", error);
+    return fail("Não foi possível salvar a marcação.", 503);
   }
 }
 

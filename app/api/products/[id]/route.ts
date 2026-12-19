@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { cleanReadyImageStorage, readyImageStorage } from "@/lib/ready-image-storage";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -33,5 +34,7 @@ export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
   await prisma.product.findFirstOrThrow({ where: { id, business: { userId: user.id } } });
   await prisma.product.delete({ where: { id } });
+  const storage = readyImageStorage();
+  if (storage) await cleanReadyImageStorage(storage).catch(() => {});
   return NextResponse.json({ ok: true });
 }

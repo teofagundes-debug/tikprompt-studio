@@ -11,7 +11,10 @@ async function getBusinesses(userId: string) {
     include: {
       products: {
         orderBy: { createdAt: "asc" },
-        include: { prompts: { orderBy: { createdAt: "asc" } } }
+        include: {
+          prompts: { orderBy: { createdAt: "asc" } },
+          _count: { select: { readyImages: true } }
+        }
       }
     }
   });

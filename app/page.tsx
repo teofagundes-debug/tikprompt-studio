@@ -2,6 +2,7 @@
 
 import { type DragEvent, type FormEvent, useEffect, useMemo, useState } from "react";
 import { buildPromptOutput, getPromptChips } from "@/lib/prompt";
+import { ReadyImages } from "./ready-images";
 
 type Prompt = {
   id: string;
@@ -32,6 +33,7 @@ type Product = {
   description: string;
   copyColor: string;
   imageUrl: string | null;
+  _count?: { readyImages: number };
   weeklyFocus: boolean;
   favoriteGroup: string | null;
   businessId: string;
@@ -2154,6 +2156,7 @@ export default function Home() {
                   }}
                 />
               </label>
+              {product && <ReadyImages key={product.id} productId={product.id} productName={product.name} initialCount={product._count?.readyImages} />}
             </div>
             {product && !productPickerOpen && (
               <figure className="product-detail-preview">

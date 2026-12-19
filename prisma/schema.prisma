@@ -49,6 +49,7 @@ model User {
 }
 
 model Product {
+  readyImages ReadyImage[]
   id         String   @id @default(cuid())
   name       String
   description String   @default("")
@@ -63,6 +64,23 @@ model Product {
   updatedAt  DateTime @updatedAt
 
   @@index([businessId])
+}
+
+model ReadyImage {
+  id        String   @id
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  slot      Int
+  color     String
+  objectKey String   @unique
+  bytes     Int
+
+  @@unique([productId, slot])
+}
+
+model ReadyImageCleanup {
+  objectKey String @id
+  bytes     Int
 }
 
 model Prompt {

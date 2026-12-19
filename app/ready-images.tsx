@@ -11,7 +11,7 @@ export function ReadyImages({ productId, productName }: { productId: string; pro
   const [count, setCount] = useState<number>();
 
   return <>
-    <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => {
+    <button type="button" className="secondary ready-images-button" aria-haspopup="dialog" onClick={() => {
       dialog.current?.showModal();
       setOpen(true);
     }}>Imagem pronta{count !== undefined && ` (${count}/${readyImageLimit})`}</button>

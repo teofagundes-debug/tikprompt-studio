@@ -2465,6 +2465,22 @@ textarea {
   padding: 20px 24px 44px;
 }
 
+.action-row .ready-images-button {
+  background: #0e6c64;
+  border-color: #0e6c64;
+  color: #fff;
+}
+
+.action-row .ready-images-button:hover {
+  background: #09534d;
+  border-color: #09534d;
+}
+
+.action-row .ready-images-button:focus-visible {
+  outline: 2px solid #0e6c64;
+  outline-offset: 2px;
+}
+
 .ready-images-dialog {
   width: min(800px, calc(100% - 24px));
   max-height: 90dvh;

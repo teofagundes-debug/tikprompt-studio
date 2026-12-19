@@ -2142,8 +2142,8 @@ export default function Home() {
               >
                 {product && productIsInFavoriteGroup(product, selectedFavoriteGroup) ? `No ${selectedFavoriteGroup}` : `Favoritar ${selectedFavoriteGroup}`}
               </button>
-              <label className={`secondary product-photo-button ${!product ? "disabled" : ""}`}>
-                Alterar foto
+              <label className={`secondary product-photo-button ${!product ? "disabled" : ""}`} title="Trocar a foto original do produto">
+                Foto Original
                 <input
                   accept="image/*"
                   disabled={!product}

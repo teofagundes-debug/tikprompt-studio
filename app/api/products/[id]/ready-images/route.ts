@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readyImageLimit, readyImageStoredBytes, readyImageUploadBytes } from "@/lib/ready-image-limits";
+import { ensureReadyImageSchema } from "@/lib/ready-image-schema";
 import { cleanReadyImageStorage, readyImageStorage } from "@/lib/ready-image-storage";
 
 type Context = { params: Promise<{ id: string }> };
@@ -21,6 +22,12 @@ async function scope({ params }: Context): Promise<{ error: Response } | { produ
     where: { id, business: { userId: user.id } }, select: { id: true }
   });
   if (!product) return { error: fail("Produto não encontrado.", 404) };
+  try {
+    await ensureReadyImageSchema();
+  } catch (error) {
+    console.error("Ready image schema could not be prepared", error);
+    return { error: fail("Não foi possível preparar o banco da galeria.", 503) };
+  }
   return { productId: product.id, userId: user.id };
 }
 
